@@ -55,19 +55,68 @@ export const getOrders = asyncHandler(async (req, res) => {
   const limitNum = parseInt(limit);
   const skip = (pageNum - 1) * limitNum;
 
+  // Note: customer is in different DB, so we can't populate it
   const orders = await Order.find(query)
-    .populate('customer', 'name email phone')
     .populate('assignedTo', 'name email employeeId')
     .populate('items.product', 'name sku images')
     .sort('-createdAt')
     .skip(skip)
     .limit(limitNum);
 
+  // Fetch customer data from customer DB
+  const User = (await import('../models/User.js')).default;
+  const customerMap = new Map();
+  
+  // Get unique customer IDs
+  const customerIds = [...new Set(orders.map(order => order.customer.toString()))];
+  
+  // Fetch customer data in parallel
+  try {
+    const users = await User.find({ _id: { $in: customerIds } })
+      .select('_id name email phone');
+    
+    users.forEach((user) => {
+      customerMap.set(user._id.toString(), {
+        _id: user._id,
+        name: user.name || 'Unknown Customer',
+        email: user.email,
+        phone: user.phone || 'N/A',
+      });
+    });
+  } catch (error) {
+    console.error('Error fetching customers from customer DB:', error);
+  }
+  
+  // Set default for any missing customers
+  customerIds.forEach((customerId) => {
+    if (!customerMap.has(customerId)) {
+      customerMap.set(customerId, {
+        _id: customerId,
+        name: 'Unknown Customer',
+        email: 'N/A',
+      });
+    }
+  });
+
+  // Attach customer data to orders
+  const ordersWithCustomers = orders.map(order => {
+    const orderObj = order.toObject ? order.toObject() : order;
+    const customerData = customerMap.get(order.customer.toString()) || {
+      _id: order.customer,
+      name: 'Unknown Customer',
+      email: 'N/A',
+    };
+    return {
+      ...orderObj,
+      customer: customerData,
+    };
+  });
+
   const total = await Order.countDocuments(query);
 
   res.status(200).json({
     success: true,
-    data: orders,
+    data: ordersWithCustomers,
     pagination: {
       page: pageNum,
       limit: limitNum,
@@ -81,8 +130,8 @@ export const getOrders = asyncHandler(async (req, res) => {
 // @route   GET /api/orders/:id
 // @access  Private
 export const getOrder = asyncHandler(async (req, res) => {
+  // Note: customer is in different DB, can't populate
   const order = await Order.findById(req.params.id)
-    .populate('customer', 'name email phone address')
     .populate('assignedTo', 'name email employeeId')
     .populate('items.product', 'name sku images price');
 
@@ -104,9 +153,34 @@ export const getOrder = asyncHandler(async (req, res) => {
     });
   }
 
+  // Fetch customer data from customer DB
+  const User = (await import('../models/User.js')).default;
+  let customerData = {
+    _id: order.customer,
+    name: 'Unknown Customer',
+    email: 'N/A',
+  };
+
+  try {
+    const user = await User.findById(order.customer).select('_id name email phone');
+    if (user) {
+      customerData = {
+        _id: user._id,
+        name: user.name || 'Unknown Customer',
+        email: user.email,
+        phone: user.phone || 'N/A',
+      };
+    }
+  } catch (error) {
+    console.error('Error fetching customer from customer DB:', error);
+  }
+
+  const orderObj = order.toObject ? order.toObject() : order;
+  orderObj.customer = customerData;
+
   res.status(200).json({
     success: true,
-    data: order,
+    data: orderObj,
   });
 });
 
@@ -147,13 +221,37 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   await order.save();
 
   const updatedOrder = await Order.findById(order._id)
-    .populate('customer', 'name email phone')
     .populate('assignedTo', 'name email employeeId')
     .populate('items.product', 'name sku images');
 
+  // Fetch customer data from customer DB
+  const User = (await import('../models/User.js')).default;
+  let customerData = {
+    _id: order.customer,
+    name: 'Unknown Customer',
+    email: 'N/A',
+  };
+
+  try {
+    const user = await User.findById(order.customer).select('_id name email phone');
+    if (user) {
+      customerData = {
+        _id: user._id,
+        name: user.name || 'Unknown Customer',
+        email: user.email,
+        phone: user.phone || 'N/A',
+      };
+    }
+  } catch (error) {
+    console.error('Error fetching customer from customer DB:', error);
+  }
+
+  const orderObj = updatedOrder.toObject ? updatedOrder.toObject() : updatedOrder;
+  orderObj.customer = customerData;
+
   res.status(200).json({
     success: true,
-    data: updatedOrder,
+    data: orderObj,
   });
 });
 
@@ -199,13 +297,37 @@ export const assignOrder = asyncHandler(async (req, res) => {
   }
 
   const updatedOrder = await Order.findById(order._id)
-    .populate('customer', 'name email phone')
     .populate('assignedTo', 'name email employeeId')
     .populate('items.product', 'name sku images');
 
+  // Fetch customer data from customer DB
+  const User = (await import('../models/User.js')).default;
+  let customerData = {
+    _id: order.customer,
+    name: 'Unknown Customer',
+    email: 'N/A',
+  };
+
+  try {
+    const user = await User.findById(order.customer).select('_id name email phone');
+    if (user) {
+      customerData = {
+        _id: user._id,
+        name: user.name || 'Unknown Customer',
+        email: user.email,
+        phone: user.phone || 'N/A',
+      };
+    }
+  } catch (error) {
+    console.error('Error fetching customer from customer DB:', error);
+  }
+
+  const orderObj = updatedOrder.toObject ? updatedOrder.toObject() : updatedOrder;
+  orderObj.customer = customerData;
+
   res.status(200).json({
     success: true,
-    data: updatedOrder,
+    data: orderObj,
   });
 });
 

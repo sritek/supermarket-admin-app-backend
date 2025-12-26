@@ -50,7 +50,7 @@ const productSchema = new mongoose.Schema(
     ],
     status: {
       type: String,
-      enum: ['ACTIVE', 'INACTIVE'],
+      enum: ['ACTIVE', 'INACTIVE', 'UNAVAILABLE'],
       default: 'ACTIVE',
     },
     unit: {

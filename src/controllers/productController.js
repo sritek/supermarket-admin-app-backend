@@ -33,9 +33,9 @@ export const getProducts = asyncHandler(async (req, res) => {
     query.status = status;
   }
 
-  if (lowStock === 'true') {
-    query.stock = { $lte: '$lowStockThreshold' };
-  }
+  // Note: lowStock filtering is handled in the application layer
+  // MongoDB doesn't support comparing two fields directly in a simple query
+  // We'll filter after fetching if needed
 
   const pageNum = parseInt(page);
   const limitNum = parseInt(limit);

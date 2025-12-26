@@ -1,4 +1,4 @@
-import Customer from '../models/Customer.js';
+import User from '../models/User.js';
 import Order from '../models/Order.js';
 import { asyncHandler } from '../utils/errorHandler.js';
 
@@ -13,7 +13,7 @@ export const getCustomers = asyncHandler(async (req, res) => {
     isBlocked,
   } = req.query;
 
-  const query = {};
+  const query = { role: 'customer' };
 
   if (search) {
     query.$or = [
@@ -23,24 +23,45 @@ export const getCustomers = asyncHandler(async (req, res) => {
     ];
   }
 
-  if (isBlocked !== undefined) {
-    query.isBlocked = isBlocked === 'true';
-  }
+  // Note: User model doesn't have isBlocked field yet
+  // Can be added to customer DB User model if needed
 
   const pageNum = parseInt(page);
   const limitNum = parseInt(limit);
   const skip = (pageNum - 1) * limitNum;
 
-  const customers = await Customer.find(query)
+  const users = await User.find(query)
+    .select('-password -otp -otpExpiry')
     .sort('-createdAt')
     .skip(skip)
     .limit(limitNum);
 
-  const total = await Customer.countDocuments(query);
+  // Get order stats for each customer
+  const customersWithStats = await Promise.all(
+    users.map(async (user) => {
+      const orders = await Order.find({ customer: user._id });
+      const totalOrders = orders.length;
+      const totalSpent = orders.reduce((sum, order) => sum + (order.total || 0), 0);
+
+      return {
+        _id: user._id,
+        customerId: user._id.toString(),
+        name: user.name || 'N/A',
+        email: user.email,
+        phone: user.phone || 'N/A',
+        totalOrders,
+        totalSpent,
+        isBlocked: false, // Can be added to User model if needed
+        createdAt: user.createdAt,
+      };
+    })
+  );
+
+  const total = await User.countDocuments(query);
 
   res.status(200).json({
     success: true,
-    data: customers,
+    data: customersWithStats,
     pagination: {
       page: pageNum,
       limit: limitNum,
@@ -54,18 +75,36 @@ export const getCustomers = asyncHandler(async (req, res) => {
 // @route   GET /api/users/customers/:id
 // @access  Private (Admin)
 export const getCustomer = asyncHandler(async (req, res) => {
-  const customer = await Customer.findById(req.params.id);
+  const User = (await import('../models/User.js')).default;
+  const Order = (await import('../models/Order.js')).default;
 
-  if (!customer) {
+  const user = await User.findById(req.params.id)
+    .select('-password -otp -otpExpiry');
+
+  if (!user || user.role !== 'customer') {
     return res.status(404).json({
       success: false,
       error: 'Customer not found',
     });
   }
 
+  const orders = await Order.find({ customer: user._id });
+  const totalOrders = orders.length;
+  const totalSpent = orders.reduce((sum, order) => sum + (order.total || 0), 0);
+
   res.status(200).json({
     success: true,
-    data: customer,
+    data: {
+      _id: user._id,
+      customerId: user._id.toString(),
+      name: user.name || 'N/A',
+      email: user.email,
+      phone: user.phone || 'N/A',
+      totalOrders,
+      totalSpent,
+      isBlocked: false,
+      createdAt: user.createdAt,
+    },
   });
 });
 
@@ -73,16 +112,10 @@ export const getCustomer = asyncHandler(async (req, res) => {
 // @route   GET /api/users/customers/:id/orders
 // @access  Private (Admin)
 export const getCustomerOrders = asyncHandler(async (req, res) => {
-  const customer = await Customer.findById(req.params.id);
-
-  if (!customer) {
-    return res.status(404).json({
-      success: false,
-      error: 'Customer not found',
-    });
-  }
-
-  const orders = await Order.find({ customer: customer._id })
+  const Order = (await import('../models/Order.js')).default;
+  
+  // Find orders by customer ID (customer is ObjectId from customer DB)
+  const orders = await Order.find({ customer: req.params.id })
     .populate('items.product', 'name sku images')
     .sort('-createdAt');
 
@@ -96,21 +129,31 @@ export const getCustomerOrders = asyncHandler(async (req, res) => {
 // @route   PUT /api/users/customers/:id/block
 // @access  Private (Admin)
 export const toggleBlockCustomer = asyncHandler(async (req, res) => {
-  const customer = await Customer.findById(req.params.id);
+  const User = (await import('../models/User.js')).default;
 
-  if (!customer) {
+  const user = await User.findById(req.params.id);
+
+  if (!user || user.role !== 'customer') {
     return res.status(404).json({
       success: false,
       error: 'Customer not found',
     });
   }
 
-  customer.isBlocked = !customer.isBlocked;
-  await customer.save();
+  // Note: User model in customer DB would need an isBlocked field
+  // For now, we'll add it if it doesn't exist
+  if (user.isBlocked === undefined) {
+    user.isBlocked = false;
+  }
+  user.isBlocked = !user.isBlocked;
+  await user.save();
 
   res.status(200).json({
     success: true,
-    data: customer,
+    data: {
+      _id: user._id,
+      isBlocked: user.isBlocked,
+    },
   });
 });
 

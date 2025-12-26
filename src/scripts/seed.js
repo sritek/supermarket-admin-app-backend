@@ -1,4 +1,12 @@
 import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+
+// Load .env file from project root
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+
 import mongoose from "mongoose";
 import connectDB from "../config/database.js";
 import AdminUser from "../models/AdminUser.js";
@@ -6,8 +14,6 @@ import Employee from "../models/Employee.js";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
-
-dotenv.config();
 
 // Categories data (matching customer app)
 const categoriesData = [
@@ -666,102 +672,9 @@ const seedData = async () => {
 
     // Note: Customers (users) are stored in customer DB (supermarket_customer)
     // Orders reference customers via customerId (User._id from customer DB)
-    // Sample orders will be created after customers exist in customer DB
+    // Orders are created when customers place orders via customer app - not seeded here
     console.log("ℹ️  Customers are stored in customer DB - skipping customer creation");
-    console.log("ℹ️  Orders will reference customerId from customer DB");
-
-    // Create sample Orders (if customers exist in customer DB)
-    // Note: This requires customers to be seeded in customer DB first
-    console.log("Creating sample orders (if customers exist)...");
-    const products = await Product.find({ status: "ACTIVE" }).limit(20);
-    
-    // For demo purposes, create orders with placeholder customer IDs
-    // In production, orders are created when customers place orders via customer app
-    if (products.length > 0) {
-      const statuses = [
-        "PLACED",
-        "PROCESSING",
-        "PACKED",
-        "OUT_FOR_DELIVERY",
-        "DELIVERED",
-      ];
-      const paymentMethods = ["CASH", "CARD", "ONLINE"];
-      const paymentStatuses = ["PENDING", "PAID"];
-
-      // Create 10-20 sample orders with placeholder customer IDs
-      // In real scenario, these would reference actual User._id from customer DB
-      const orders = [];
-      const existingOrderCount = await Order.countDocuments();
-      
-      for (let i = 0; i < 15; i++) {
-        const itemCount = Math.floor(Math.random() * 5) + 1;
-        const items = [];
-        let subtotal = 0;
-
-        for (let j = 0; j < itemCount; j++) {
-          const product = products[Math.floor(Math.random() * products.length)];
-          const quantity = Math.floor(Math.random() * 3) + 1;
-          const price = product.price;
-          const itemSubtotal = price * quantity;
-          subtotal += itemSubtotal;
-
-          items.push({
-            product: product._id,
-            name: product.name,
-            quantity,
-            price,
-            subtotal: itemSubtotal,
-          });
-        }
-
-        const tax = subtotal * 0.08;
-        const shipping = subtotal > 50 ? 0 : 5.99;
-        const total = subtotal + tax + shipping;
-
-        const orderDate = new Date();
-        orderDate.setDate(orderDate.getDate() - Math.floor(Math.random() * 30));
-
-        // Generate orderNumber manually (since insertMany doesn't trigger pre-save hooks)
-        // Use orderDate timestamp + index to ensure uniqueness
-        const orderNumber = `ORD-${orderDate.getTime()}-${String(existingOrderCount + i + 1).padStart(4, '0')}`;
-
-        orders.push({
-          orderNumber, // Required field - generated manually
-          customer: new mongoose.Types.ObjectId(), // Placeholder - in production, use actual User._id from customer DB
-          items,
-          subtotal,
-          tax: Math.round(tax * 100) / 100,
-          shipping,
-          total: Math.round(total * 100) / 100,
-          status: statuses[Math.floor(Math.random() * statuses.length)],
-          paymentMethod:
-            paymentMethods[Math.floor(Math.random() * paymentMethods.length)],
-          paymentStatus:
-            paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
-          shippingAddress: {
-            street: "Sample Street",
-            city: "Sample City",
-            state: "Sample State",
-            zipCode: "12345",
-            country: "USA",
-          },
-          assignedTo:
-            i % 3 === 0
-              ? employee1._id
-              : i % 3 === 1
-              ? employee2._id
-              : employee3._id,
-          createdAt: orderDate,
-          updatedAt: orderDate,
-        });
-      }
-
-      if (orders.length > 0) {
-        await Order.insertMany(orders);
-        console.log(`✅ Created ${orders.length} sample orders (with placeholder customer IDs)`);
-        console.log(`   Note: In production, orders reference actual User._id from customer DB`);
-      }
-    }
+    console.log("ℹ️  Orders are created via customer app - skipping order seeding");
 
     console.log("\n✅ Admin DB seed data created successfully!");
     console.log(`- 1 Admin user (admin@supermarket.com / admin123)`);
@@ -769,11 +682,11 @@ const seedData = async () => {
     console.log(`- 3 Employees`);
     console.log(`- ${Object.keys(categoryMap).length} Categories (SOURCE OF TRUTH: Admin DB)`);
     console.log(`- ${productsData.length} Products (SOURCE OF TRUTH: Admin DB)`);
-    console.log(`- Sample orders created`);
     console.log(`\n📋 Database Ownership:`);
     console.log(`   Admin DB (supermarket_admin): Products, Categories, Orders, Admin Users, Employees`);
     console.log(`   Customer DB (supermarket_customer): Users, Addresses, Carts`);
-    console.log(`   Customer app reads products/categories from admin DB (read-only)\n`);
+    console.log(`   Customer app reads products/categories from admin DB (read-only)`);
+    console.log(`   Orders are created via customer app when customers place orders\n`);
 
     process.exit(0);
   } catch (error) {
